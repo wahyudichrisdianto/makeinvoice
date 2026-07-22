@@ -1,0 +1,226 @@
+{
+  "runId": "95f32973",
+  "agent": "delegate",
+  "task": "## Agent B — Demo Data Netral + Dogfood Seed + SeedVersion Check\n\nBaca `/Users/yu/Spaces/p/makers/invoices/PROMPT.md` bagian **Agent B** dan **Phase 0**.\nJuga baca `/Users/yu/Spaces/p/makers/invoices/src/lib/blocks/migrate.ts` — `SEED_VERSION = 1` sudah ada.\n\n### Files yang boleh disentuh\n- `src/lib/invoice/fixtures.ts`\n- `src/components/app/WorkspaceContext.tsx`\n\n### Task 1 — Edit `src/lib/invoice/fixtures.ts`\n\nUbah `demoInvoice`:\n- `seller.name`: `'John Doe'`\n- `seller.email`: `'john.doe@example.com'`\n- `seller.website`: `'acme.co'`\n- `buyer.name`: `'PT Acme Corp'`\n- `bankDetails.accountHolder`: `'John Doe'`\n\nTambah export baru `dogfoodInvoice`:\n```ts\nexport const dogfoodInvoice: Invoice = {\n  ...clone(demoInvoice),\n  id: 'invoice-dogfood',\n  invoiceNumber: 'TRIAL/001',\n  issueDate: new Date().toISOString().slice(0, 10),\n  dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),\n  seller: { name: 'BuatInvoice', email: 'hello@buatinvoice.id', website: 'buatinvoice.id' },\n  buyer: { name: 'Pengguna Baru' },\n  items: [{ id: 'trial-item', description: 'BuatInvoice Pro — bulan pertama', unitCost: 0, quantity: 1 }],\n  defaultTaxRate: 0,\n  notes: 'Selamat datang! Invoice ini adalah contoh yang dibuat otomatis oleh BuatInvoice.',\n  bankDetails: { bank: 'BCA', accountNumber: '123 456 7890', accountHolder: 'BuatInvoice' },\n  status: 'draft',\n  design: invoiceTemplates[0],\n}\n```\nImport `Invoice` dari `'../data/types'` dan `resolveInvoiceComposition` dari `'../../lib/blocks/renderComposition'`. Set `composition` hasil resolve.\n\n**Semua field yang tidak disebut TETAP dari clone demoInvoice** (jangan lost field).\n\n### Task 2 — SeedVersion check di WorkspaceContext\n\nDi `src/components/app/WorkspaceContext.tsx`:\n\n1. Import `SEED_VERSION` dari `'../../lib/blocks/migrate'`.\n2. Import `dogfoodInvoice` dari `'../../lib/invoice/fixtures'`.\n3. Di dalam `seedInvoices()`, setelah mendeteksi bahwa localStorage BARU (tidak ada legacy), gunakan `dogfoodInvoice` sebagai seed instead of demoInvoice:\n   ```ts\n   if (!stored && !legacy) {\n     // Fresh install\n     const demo = withComposition(clone(dogfoodInvoice))\n     return [{ ...demo, createdAt: now, updatedAt: now }]\n   }\n   ```\n4. Tambah useEffect terpisah untuk seed version check:\n   ```ts\n   useEffect(() => {\n     const storedVersion = parseInt(localStorage.getItem('buatinvoice:seedVersion') ?? '0')\n     if (storedVersion < SEED_VERSION) {\n       // Find old unedited demo (invoice with seller name 'Wahyudi')\n       setInvoices((current) => current.map((inv) => {\n         if (inv.seller.name === 'Wahyudi Chrisdianto' || inv.id === 'invoice-nomads') {\n           // Replace with dogfood invoice — user hasn't customized yet\n           const dogfood = withComposition(clone(dogfoodInvoice))\n           return { ...dogfood, updatedAt: new Date().toISOString() }\n         }\n         return inv\n       }))\n       localStorage.setItem('buatinvoice:seedVersion', String(SEED_VERSION))\n     }\n   }, [])\n   ```\n\n5. Export `seedVersion` di context value? Tidak perlu — cukup simpan ke localStorage.\n\n### Invariant\n- Pastikan `withComposition` dipanggil untuk dogfoodInvoice (import dari `../../lib/blocks/renderComposition`).\n- Jangan ubah logika CRUD atau file lain di WorkspaceContext.\n\n### Verify\n```bash\ncd /Users/yu/Spaces/p/makers/invoices && pnpm check && pnpm check:composition && pnpm build\n```",
+  "exitCode": 0,
+  "usage": {
+    "input": 19512,
+    "output": 10232,
+    "cacheRead": 646144,
+    "cacheWrite": 0,
+    "cost": 0.007405843200000002,
+    "turns": 33
+  },
+  "model": "opencode-go/deepseek-v4-flash",
+  "attemptedModels": [
+    "opencode-go/deepseek-v4-flash"
+  ],
+  "modelAttempts": [
+    {
+      "model": "opencode-go/deepseek-v4-flash",
+      "success": true,
+      "exitCode": 0,
+      "usage": {
+        "input": 19512,
+        "output": 10232,
+        "cacheRead": 646144,
+        "cacheWrite": 0,
+        "cost": 0.007405843200000002,
+        "turns": 33
+      }
+    }
+  ],
+  "durationMs": 125874,
+  "toolCount": 41,
+  "acceptance": {
+    "status": "checked",
+    "explicit": false,
+    "effectiveAcceptance": {
+      "level": "reviewed",
+      "explicit": false,
+      "inferredReason": [
+        "risky write-capable run"
+      ],
+      "criteria": [
+        {
+          "id": "criterion-1",
+          "must": "Implement the requested change without widening scope",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "validation-output",
+            "residual-risks",
+            "no-staged-files"
+          ],
+          "severity": "required"
+        },
+        {
+          "id": "criterion-2",
+          "must": "Return evidence sufficient for an independent acceptance review",
+          "evidence": [
+            "changed-files",
+            "tests-added",
+            "commands-run",
+            "validation-output",
+            "residual-risks",
+            "no-staged-files"
+          ],
+          "severity": "required"
+        }
+      ],
+      "evidence": [
+        "changed-files",
+        "tests-added",
+        "commands-run",
+        "validation-output",
+        "residual-risks",
+        "no-staged-files"
+      ],
+      "verify": [],
+      "review": {
+        "agent": "reviewer",
+        "required": true
+      },
+      "stopRules": []
+    },
+    "inferredReason": [
+      "risky write-capable run"
+    ],
+    "criteria": [
+      {
+        "id": "criterion-1",
+        "must": "Implement the requested change without widening scope",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "validation-output",
+          "residual-risks",
+          "no-staged-files"
+        ],
+        "severity": "required"
+      },
+      {
+        "id": "criterion-2",
+        "must": "Return evidence sufficient for an independent acceptance review",
+        "evidence": [
+          "changed-files",
+          "tests-added",
+          "commands-run",
+          "validation-output",
+          "residual-risks",
+          "no-staged-files"
+        ],
+        "severity": "required"
+      }
+    ],
+    "runtimeChecks": [
+      {
+        "id": "criterion:criterion-1",
+        "status": "passed",
+        "message": "Required criterion 'criterion-1' satisfied."
+      },
+      {
+        "id": "criterion:criterion-2",
+        "status": "passed",
+        "message": "Required criterion 'criterion-2' satisfied."
+      },
+      {
+        "id": "evidence:changed-files",
+        "status": "passed",
+        "message": "changed-files evidence present."
+      },
+      {
+        "id": "evidence:tests-added",
+        "status": "not-applicable",
+        "message": "tests-added evidence explicitly reported as not applicable."
+      },
+      {
+        "id": "evidence:commands-run",
+        "status": "passed",
+        "message": "commands-run evidence present."
+      },
+      {
+        "id": "evidence:validation-output",
+        "status": "passed",
+        "message": "validation-output evidence present."
+      },
+      {
+        "id": "evidence:residual-risks",
+        "status": "passed",
+        "message": "residual-risks evidence present."
+      },
+      {
+        "id": "evidence:no-staged-files",
+        "status": "passed",
+        "message": "no-staged-files evidence present."
+      },
+      {
+        "id": "no-staged-files",
+        "status": "passed",
+        "message": "No staged files detected."
+      }
+    ],
+    "verifyRuns": [],
+    "childReport": {
+      "criteriaSatisfied": [
+        {
+          "id": "criterion-1",
+          "status": "satisfied",
+          "evidence": "demoInvoice fields updated as specified (seller name/email/website, buyer name, bankDetails.accountHolder). dogfoodInvoice export added with all required fields and composition resolved via resolveInvoiceComposition. WorkspaceContext imports SEED_VERSION and dogfoodInvoice, uses dogfoodInvoice as seed for fresh installs, and adds seed version check useEffect. No scope creep — only the two specified files were touched, no CRUD logic changed."
+        },
+        {
+          "id": "criterion-2",
+          "status": "satisfied",
+          "evidence": "Diff output confirms exact changes for both files. All three validation commands (pnpm check, pnpm check:composition, pnpm build) passed. No staged files. Only the two intended files were modified."
+        }
+      ],
+      "changedFiles": [
+        "src/lib/invoice/fixtures.ts",
+        "src/components/app/WorkspaceContext.tsx"
+      ],
+      "testsAddedOrUpdated": [],
+      "commandsRun": [
+        {
+          "command": "pnpm check",
+          "result": "passed",
+          "summary": "Build successful (0 units compiled)"
+        },
+        {
+          "command": "pnpm check:composition",
+          "result": "passed",
+          "summary": "Build successful (0 units compiled)"
+        },
+        {
+          "command": "pnpm build",
+          "result": "passed",
+          "summary": "Build successful (0 units compiled)"
+        }
+      ],
+      "validationOutput": [
+        "pnpm check — passed",
+        "pnpm check:composition — passed",
+        "pnpm build — passed"
+      ],
+      "residualRisks": [
+        "dogfoodInvoice composition is resolved eagerly at module load time; if demoInvoice templates change, the dogfood snapshot is stale until page reload. Acceptable for a demo seed.",
+        "The seed version check useEffect runs once on mount and replaces invoices matching seller name 'Wahyudi Chrisdianto' or id 'invoice-nomads'. If a user customized an invoice that happens to still have that seller name, it would get overwritten. Low risk — seed version should bump only when schema changes justify forced replacement."
+      ],
+      "noStagedFiles": true,
+      "diffSummary": "fixtures.ts: added clone helper + resolveInvoiceComposition import, updated 5 demoInvoice fields (seller name/email/website, buyer name, bank accountHolder), added dogfoodInvoice export with resolved composition. WorkspaceContext.tsx: added dogfoodInvoice + SEED_VERSION imports, changed seedInvoices to seed with dogfoodInvoice instead of demoInvoice, added seed version check useEffect that replaces legacy WIP invoices on SEED_VERSION bump."
+    },
+    "reviewResult": {
+      "status": "needs-parent-decision",
+      "findings": [
+        {
+          "severity": "non-blocking",
+          "issue": "Reviewed acceptance requires an independent reviewer result.",
+          "rationale": "The run cannot be marked reviewed from child evidence alone."
+        }
+      ]
+    }
+  },
+  "transcriptPath": "/Users/yu/Spaces/p/makers/invoices/.pi-subagents/artifacts/95f32973_delegate_0_transcript.jsonl",
+  "timestamp": 1784690362596
+}

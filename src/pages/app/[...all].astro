@@ -1,0 +1,14 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import { AppRouter } from '../../components/app/AppRouter'
+
+export function getStaticPaths() {
+  return [
+    { params: { all: undefined } },
+    { params: { all: 'invoices/new' } },
+    { params: { all: 'invoices/demo' } },
+    { params: { all: 'templates' } },
+  ]
+}
+---
+<BaseLayout title="BuatInvoice · Ruang kerja"><AppRouter client:only="react" /></BaseLayout>

@@ -1,0 +1,15 @@
+---
+import '../styles/global.css'
+interface Props { title?: string }
+const { title = 'BuatInvoice' } = Astro.props
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Buat invoice yang rapi, siap dibagikan dan dicetak." />
+    <title>{title}</title>
+  </head>
+  <body><slot /></body>
+</html>

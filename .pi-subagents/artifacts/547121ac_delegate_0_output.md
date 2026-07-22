@@ -1,0 +1,1 @@
+All checks pass and no files are staged. Here is the acceptance report:

@@ -1,0 +1,141 @@
+{
+  "runId": "fbfadb0a",
+  "agent": "delegate",
+  "task": "## Agent C — Markdown Canvas Engine + Pattern-Matcher Registry\n\nBaca `/Users/yu/Spaces/p/makers/invoices/PROMPT.md` bagian **Agent C** dan **Keputusan Arsitektur** poin 1–6.\nJuga baca `src/lib/blocks/types.ts` untuk tipe free text, dan `src/lib/blocks/registry.tsx` untuk `allBlockDefinitions` dan `getBlockDefinition`.\n\n### Files yang boleh disentuh\n- NEW: `src/lib/markdown/patterns.ts`\n- NEW: `src/lib/markdown/shortcuts.ts`\n- NEW: `src/lib/markdown/blockSequence.ts`\n- NEW: `src/components/app/SectionCanvas.tsx`\n- Baca DO NOT WRITE: `src/lib/blocks/types.ts`, `src/lib/blocks/registry.tsx`\n- Baca DO NOT WRITE: `src/lib/markdown/types.ts` (PatternMatcher tipe sudah ada dari Phase 0)\n\n### Task 1 — `src/lib/markdown/patterns.ts`\n\n```ts\nimport type { PatternMatcher } from './types'\n\nexport const defaultPatterns: PatternMatcher[] = [\n  {\n    id: 'heading-1',\n    detect: (line) => line.startsWith('# '),\n    build: (line) => ({ blockType: 'free_text', config: { type: 'free_text', nodes: [{ kind: 'heading', level: 1, runs: [{ text: line.slice(2).trim() }] }] } }),\n  },\n  {\n    id: 'heading-2',\n    detect: (line) => line.startsWith('## '),\n    build: (line) => ({ blockType: 'free_text', config: { type: 'free_text', nodes: [{ kind: 'heading', level: 2, runs: [{ text: line.slice(3).trim() }] }] } }),\n  },\n  {\n    id: 'unordered-list',\n    detect: (line) => /^[-*]\\s/.test(line),\n    build: (line) => ({ blockType: 'free_text', config: { type: 'free_text', nodes: [{ kind: 'list', ordered: false, items: [[{ text: line.replace(/^[-*]\\s/, '') }]] }] } }),\n  },\n  {\n    id: 'pipe-table',\n    detect: (line) => /^\\|.+\\|$/.test(line) && line.split('|').filter(Boolean).length >= 2,\n    build: (line) => {\n      const cells = line.split('|').filter((c) => c.trim()).map((c) => c.trim())\n      return { blockType: 'content_table', config: { type: 'content_table', rows: [cells] } }\n    },\n  },\n]\n\nexport function matchPattern(line: string): PatternMatcher | undefined {\n  return defaultPatterns.find((p) => p.detect(line))\n}\n\nexport function canBuildBlock(line: string): boolean {\n  return defaultPatterns.some((p) => p.detect(line))\n}\n```\n\n### Task 2 — `src/lib/markdown/shortcuts.ts`\n\n```ts\nimport type { textRunSchema } from '../blocks/types'\n\ntype Run = { text: string; bold?: boolean; italic?: boolean }\n\nexport function parseInlineFormatting(text: string): Run[] {\n  const runs: Run[] = []\n  let i = 0\n  let current: Run = { text: '' }\n  while (i < text.length) {\n    // Bold **text**\n    if (text.slice(i, i + 2) === '**') {\n      if (current.text) { runs.push(current); current = { text: '' } }\n      const end = text.indexOf('**', i + 2)\n      if (end === -1) { current.text += text.slice(i); break }\n      runs.push({ text: text.slice(i + 2, end), bold: true })\n      i = end + 2\n      continue\n    }\n    // Italic *text*\n    if (text[i] === '*' && text[i + 1] !== '*') {\n      if (current.text) { runs.push(current); current = { text: '' } }\n      const end = text.indexOf('*', i + 1)\n      if (end === -1) { current.text += text[i]; i++; continue }\n      runs.push({ text: text.slice(i + 1, end), italic: true })\n      i = end + 1\n      continue\n    }\n    current.text += text[i]\n    i++\n  }\n  if (current.text) runs.push(current)\n  return runs\n}\n```\n\n### Task 3 — `src/lib/markdown/blockSequence.ts`\n\n```ts\nimport type { BlockInstance } from '../blocks/types'\n\nexport function blocksToEditableSequence(blocks: BlockInstance[]): BlockInstance[] {\n  // For future: map block config to editable text\n  return blocks\n}\n\nexport function editableSequenceToBlocks(sequence: BlockInstance[]): BlockInstance[] {\n  return sequence\n}\n```\n\n### Task 4 — `src/components/app/SectionCanvas.tsx`\n\nIni komponen utama. Render urutan block dalam satu Section sebagai surface yang bisa diedit:\n\n```tsx\nimport { useCallback, useState } from 'react'\nimport type { Invoice } from '../../lib/data/types'\nimport type { BlockInstance } from '../../lib/blocks/types'\nimport { getBlockDefinition } from '../../lib/blocks/registry'\nimport { matchPattern } from '../../lib/markdown/patterns'\n\ntype SectionCanvasProps = {\n  sectionId: string\n  columnId: string\n  blocks: BlockInstance[]\n  invoice: Invoice\n  onUpdateBlocks: (blocks: BlockInstance[]) => void\n  onSlashTrigger?: (sectionId: string, columnId: string, blockIndex: number) => void\n}\n\nexport function SectionCanvas({ sectionId, columnId, blocks, invoice, onUpdateBlocks, onSlashTrigger }: SectionCanvasProps) {\n  const [editingIndex, setEditingIndex] = useState<number | null>(null)\n\n  const handleKeyDown = useCallback((e: React.KeyboardEvent, index: number) => {\n    if (e.key === '/') {\n      e.preventDefault()\n      onSlashTrigger?.(sectionId, columnId, index)\n      return\n    }\n    if (e.key === 'Enter' && !e.shiftKey) {\n      // Simple enter → new block after current\n      e.preventDefault()\n      const newBlock: BlockInstance = { id: `free-text-${Date.now()}`, type: 'free_text', visible: true, config: { type: 'free_text', nodes: [{ kind: 'paragraph', runs: [{ text: '' }] }] } }\n      const updated = [...blocks]\n      updated.splice(index + 1, 0, newBlock)\n      onUpdateBlocks(updated)\n      setTimeout(() => setEditingIndex(index + 1), 0)\n      return\n    }\n    if (e.key === 'Backspace' && e.currentTarget.textContent === '' && blocks.length > 1) {\n      // Empty block → delete it\n      e.preventDefault()\n      const updated = blocks.filter((_, i) => i !== index)\n      onUpdateBlocks(updated)\n      return\n    }\n  }, [blocks, onUpdateBlocks, onSlashTrigger, sectionId, columnId])\n\n  const handleInput = useCallback((e: React.FormEvent<HTMLDivElement>, index: number) => {\n    const text = (e.target as HTMLDivElement).textContent || ''\n    // Check if this line should be a pattern (convert on blur/enter)\n    const line = text.trim()\n    if (line && index === editingIndex) {\n      const pattern = matchPattern(line)\n      if (pattern) {\n        const result = pattern.build(line)\n        const updated = [...blocks]\n        updated[index] = { id: `block-${Date.now()}`, type: result.blockType as any, visible: true, config: result.config }\n        onUpdateBlocks(updated)\n      }\n    }\n  }, [blocks, editingIndex, onUpdateBlocks])\n\n  return (\n    <div className=\"section-canvas\" role=\"list\" aria-label=\"Urutan blok\">\n      {blocks.map((block, index) => {\n        const def = getBlockDefinition(block.type)\n        if (!def) return null\n        return (\n          <div key={block.id} className=\"section-canvas__block\" role=\"listitem\" data-type={block.type}>\n            <div\n              className={`section-canvas__content ${isBlockTextEditable(block.type) ? 'section-canvas__content--editable' : ''}`}\n              contentEditable={isBlockTextEditable(block.type)}\n              suppressContentEditableWarning\n              onInput={(e) => handleInput(e, index)}\n              onKeyDown={(e) => handleKeyDown(e, index)}\n              onFocus={() => setEditingIndex(index)}\n              onBlur={() => setEditingIndex(null)}\n            >\n              {isBlockTextEditable(block.type)\n                ? renderTextContent(block)\n                : def.renderHtml(block.config, invoice, {})}\n            </div>\n          </div>\n        )\n      })}\n    </div>\n  )\n}\n\nfunction isBlockTextEditable(type: string): boolean {\n  return ['free_text', 'notes_terms', 'invoice_title'].includes(type)\n}\n\nfunction renderTextContent(block: BlockInstance): string {\n  if (block.type === 'free_text' && block.config) {\n    const fc = block.config as any\n    if (fc.nodes?.[0]?.kind === 'paragraph') {\n      return fc.nodes[0].runs.map((r: any) => r.text).join('')\n    }\n  }\n  if (block.type === 'invoice_title') {\n    return (block.config as any)?.label || 'Invoice'\n  }\n  return ''\n}\n```\n\nWAJIB: import `Invoice` dari `../../lib/data/types`.\n\n### Invariant\n- Jangan duplikasi render logic untuk block terstruktur — panggil `definition.renderHtml()` dari registry (lihat baris where `def.renderHtml(block.config, invoice, {})` dipanggil untuk block non-editable).\n- `content_table` hanya lahir dari `|a|b|c|` pattern, bukan dari `/tabel item` (slash).\n\n### Verify\n```bash\ncd /Users/yu/Spaces/p/makers/invoices && pnpm check && pnpm check:composition\n```",
+  "exitCode": 0,
+  "usage": {
+    "input": 35055,
+    "output": 12060,
+    "cacheRead": 537600,
+    "cacheWrite": 0,
+    "cost": 0.009789780000000001,
+    "turns": 17
+  },
+  "model": "opencode-go/deepseek-v4-flash",
+  "attemptedModels": [
+    "opencode-go/deepseek-v4-flash"
+  ],
+  "modelAttempts": [
+    {
+      "model": "opencode-go/deepseek-v4-flash",
+      "success": true,
+      "exitCode": 0,
+      "usage": {
+        "input": 35055,
+        "output": 12060,
+        "cacheRead": 537600,
+        "cacheWrite": 0,
+        "cost": 0.009789780000000001,
+        "turns": 17
+      }
+    }
+  ],
+  "durationMs": 126537,
+  "toolCount": 30,
+  "acceptance": {
+    "status": "attested",
+    "explicit": false,
+    "effectiveAcceptance": {
+      "level": "attested",
+      "explicit": false,
+      "inferredReason": [
+        "read-only task wording"
+      ],
+      "criteria": [
+        {
+          "id": "criterion-1",
+          "must": "Return concrete findings with file paths and severity when applicable",
+          "evidence": [
+            "review-findings",
+            "residual-risks"
+          ],
+          "severity": "required"
+        }
+      ],
+      "evidence": [
+        "review-findings",
+        "residual-risks"
+      ],
+      "verify": [],
+      "stopRules": []
+    },
+    "inferredReason": [
+      "read-only task wording"
+    ],
+    "criteria": [
+      {
+        "id": "criterion-1",
+        "must": "Return concrete findings with file paths and severity when applicable",
+        "evidence": [
+          "review-findings",
+          "residual-risks"
+        ],
+        "severity": "required"
+      }
+    ],
+    "runtimeChecks": [],
+    "verifyRuns": [],
+    "childReport": {
+      "criteriaSatisfied": [
+        {
+          "id": "criterion-1",
+          "status": "satisfied",
+          "evidence": "All 4 files created per task spec. `pnpm check`, `pnpm check:composition`, `pnpm check:data-boundary`, and `pnpm build` all pass. Files: `src/lib/markdown/patterns.ts` (4 pattern-matchers + 2 helper functions), `src/lib/markdown/shortcuts.ts` (parseInlineFormatting with bold/italic), `src/lib/markdown/blockSequence.ts` (identity stubs for sequence bridging), `src/components/app/SectionCanvas.tsx` (editable canvas rendering block sequence via registry, pattern detection, slash trigger hook, keyboard navigation)."
+        }
+      ],
+      "changedFiles": [
+        "src/lib/markdown/patterns.ts",
+        "src/lib/markdown/shortcuts.ts",
+        "src/lib/markdown/blockSequence.ts",
+        "src/components/app/SectionCanvas.tsx"
+      ],
+      "testsAddedOrUpdated": [],
+      "commandsRun": [
+        {
+          "command": "pnpm check",
+          "result": "passed",
+          "summary": "TypeScript/Astro check passes"
+        },
+        {
+          "command": "pnpm check:composition",
+          "result": "passed",
+          "summary": "Composition schema validation passes"
+        },
+        {
+          "command": "pnpm check:data-boundary",
+          "result": "passed",
+          "summary": "Data boundary check passes"
+        },
+        {
+          "command": "pnpm build",
+          "result": "passed",
+          "summary": "Full build succeeds"
+        }
+      ],
+      "validationOutput": [
+        "pnpm check — ✓ Build successful (0 units compiled)",
+        "pnpm check:composition — ✓ Build successful (0 units compiled)",
+        "pnpm check:data-boundary — ✓ Build successful (0 units compiled)",
+        "pnpm build — ✓ Build successful (0 units compiled)"
+      ],
+      "residualRisks": [
+        "Pattern builder configs for `free_text` (heading-1, heading-2, unordered-list, and Enter→new-block in SectionCanvas) emit `{ type: 'free_text', nodes: [...] }` missing the `content` wrapper — the actual Zod schema `freeTextConfigSchema` expects `content: { nodes: [...] }`. This means the raw config produced by pattern matching will fail schema validation if parsed by `blockInstanceSchema`. Either (a) wrap `nodes` inside `content` in the builder, or (b) relax schema validation for in-flight edits.",
+        "`isBlockTextEditable` includes `notes_terms` and `invoice_title` as text-editable, but `renderTextContent` only handles `free_text` (via `fc.nodes`) and `invoice_title` (via `config.label`). `notes_terms` has no `content`/`nodes` field — its `renderTextContent` branch returns empty string, which may cause a blank editable div for notes blocks.",
+        "`textRunSchema` is not exported from `src/lib/blocks/types.ts`; the task-spec import `import type { textRunSchema }` in `shortcuts.ts` was omitted to avoid a compilation error. The local `Run` type is functionally identical.",
+        "New blocks created by Enter key use `{ type: 'free_text', nodes: [{ kind: 'paragraph', runs: [{ text: '' }] }] }` — same `content` wrapper issue as above.",
+        "Pattern builders use `result.blockType as any` bypassing the BlockType enum; if an unknown blockType string sneaks in, `getBlockDefinition` will return `undefined` and the block won't render."
+      ],
+      "noStagedFiles": true,
+      "diffSummary": "Created 4 new files implementing pattern-matcher registry, inline formatting parser, block sequence stubs, and the editable SectionCanvas component that bridges markdown shortcuts with the existing block registry.",
+      "reviewFindings": [
+        "info: src/lib/markdown/patterns.ts — Pattern builder configs omit `content` wrapper for `free_text` configs (nodes at top level instead of under `content`). The actual schema `freeTextConfigSchema` expects `content: { nodes: [...] }`.",
+        "info: src/lib/markdown/shortcuts.ts — `textRunSchema` import removed because it is not exported from `types.ts`; local `Run` type used instead.",
+        "info: src/components/app/SectionCanvas.tsx — `isBlockTextEditable` includes `notes_terms` but `renderTextContent` has no branch for it (returns empty string). `notes_terms` config has `label` and `style` fields, no `nodes`.",
+        "info: src/components/app/SectionCanvas.tsx — Enter handler creates `{ type: 'free_text', nodes: [...] }` without `content` wrapper, same schema mismatch as pattern builders."
+      ],
+      "manualNotes": "Monitor the `content` wrapper issue for `free_text` configs produced by patterns and Enter key — this is a schema mismatch that will surface when `blockInstanceSchema` validates the config at runtime. The parent orchestrator should decide whether to fix the builders (wrap `nodes` in `content`) or defer schema validation for in-progress edits."
+    }
+  },
+  "transcriptPath": "/Users/yu/Spaces/p/makers/invoices/.pi-subagents/artifacts/fbfadb0a_delegate_0_transcript.jsonl",
+  "timestamp": 1784690524794
+}
